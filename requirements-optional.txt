@@ -1,0 +1,2 @@
+# Optional named entity recognition. Install this file, then download the English model:
+spacy>=3.8,<4.0

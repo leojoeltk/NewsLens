@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="{{ site_lang }}" dir="{{ site_dir }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="About NewsLens: architecture, AI methodology, privacy, and limitations.">
+  <title>About NewsLens — How It Works &amp; Disclaimers</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='addons.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark" aria-hidden="true">N</span><span>News<span class="brand-light">Lens</span></span></a>
+    <nav aria-label="Main navigation">
+      <a href="{{ url_for('home') }}#analyzer">{{ t('nav_analyze') }}</a>
+      <a href="{{ url_for('home') }}#dashboard">{{ t('nav_dashboard') }}</a>
+      <a href="{{ url_for('home') }}#discover">{{ t('nav_discover') }}</a>
+      <a href="{{ url_for('home') }}#history">{{ t('nav_history') }}</a>
+      <a href="{{ url_for('studio') }}">{{ t('nav_studio') }}</a>
+      <a href="{{ url_for('showcase') }}">{{ t('nav_showcase') }}</a>
+      <a href="{{ url_for('about') }}" aria-current="page">{{ t('nav_about') }}</a>
+    </nav>
+    <div class="header-actions">
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐ <span>Theme</span></button>
+      <form class="age-control lang-control" action="{{ url_for('set_language') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <label for="ui-lang">{{ t('lang_label') }}</label>
+        <select id="ui-lang" name="lang" onchange="this.form.submit()" aria-label="Website interface language">
+          {% for code, label in ui_languages %}
+            <option value="{{ code }}" {{ 'selected' if site_lang == code else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      <a class="secondary-button" href="{{ url_for('home') }}">← Back to app</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="section-wrap">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">ABOUT &amp; TRANSPARENCY</div>
+          <h1>How NewsLens works</h1>
+        </div>
+        <span class="pill">{{ ai_status.label }}</span>
+      </div>
+
+      <div class="about-grid">
+        <article class="detail-card">
+          <h3>Project overview &amp; problem statement</h3>
+          <p>News readers regularly face long articles, selective framing, and conflicting numbers across outlets—often without time to inspect every source side by side.</p>
+          <p><b>Our solution:</b> NewsLens summarizes submitted text, surfaces observable language and attribution signals, compares 2–5 articles, and keeps original passages and source links visible so readers can verify reporting themselves.</p>
+        </article>
+
+        <article class="detail-card">
+          <h3>Technologies used</h3>
+          <ul>
+            <li><b>Backend:</b> Python Flask with server-side session verification and CSRF protection.</li>
+            <li><b>Database &amp; Auth:</b> Supabase PostgreSQL with Row Level Security (RLS) and Supabase Auth, plus an automatic local SQLite fallback when Supabase credentials are unset.</li>
+            <li><b>NLP &amp; Extraction:</b> BeautifulSoup with <code>robots.txt</code> &amp; SSRF checks, NLTK, TextBlob, framing signal-word cues, langdetect, scikit-learn TF-IDF, optional spaCy NER, optional Brave Search publisher research, and an environment-configured AI provider adapter (OpenAI, Gemini, or OpenAI-compatible).</li>
+            <li><b>Interfaces &amp; Reports:</b> Classic Analyzer (<code>/</code>), Interactive Dark Studio (<code>/studio</code>), Animated Showcase (<code>/showcase</code>), Chart.js, JSON/CSV exports, and ReportLab single-article &amp; portfolio PDF reports.</li>
+          </ul>
+        </article>
+
+        <article class="detail-card">
+          <h3>How the AI and heuristics work</h3>
+          <p><b>Summaries &amp; Q&amp;A:</b> When an AI provider is configured via environment variables, NewsLens labels AI-assisted summaries, sentence explanations, comparisons, and grounded Q&amp;A with the active model name. Without an AI provider, it falls back transparently to extractive frequency ranking, TF-IDF cosine similarity, and passage retrieval.</p>
+          <p><b>Tone &amp; Unsupported Languages:</b> Local tone uses TextBlob's English lexicon and is disabled for non-English text unless an AI provider is configured. Sentiment is never a substitute for political stance, bias analysis, or factual accuracy.</p>
+          <p><b>Trust Score (transparency estimate):</b> Evaluates five transparent signals totaling 100 points — Author/publisher/date (20), Source attribution &amp; quotations (20), Supporting evidence links (25), Full-text corroboration by independent analyzed articles excluding syndicated copies (25), and Publisher correction/editorial policy availability (10). Signals are marked <b>Found</b>, <b>Not found</b>, or <b>Unable to assess</b>. If fewer than 3 of 5 signals can be assessed, NewsLens displays <b>Insufficient information</b> instead of a numeric score. It never uses tone, sentiment, political stance, or source popularity, and never proves truth or falsehood.</p>
+        </article>
+
+        <article class="detail-card">
+          <h3>Privacy, security &amp; data stored</h3>
+          <p>NewsLens stores submitted article text, extracted metadata, generated analyses, comparisons, favorites, and feedback notes either under your authenticated Supabase user account (enforced by PostgreSQL RLS) or in your local SQLite database.</p>
+          <p>API keys and Supabase credentials remain on the server only; no service-role key or model secret is sent to browser JavaScript. You can export or permanently delete individual analyses or your entire history at any time.</p>
+        </article>
+
+        <article class="detail-card">
+          <h3>Limitations, sensitive content &amp; disclaimers</h3>
+          <p>Automated NLP and LLMs can miss context, misclassify tone, or fail to extract entities. Possible contradictions and discrepancy alerts are <b>candidates for human review</b>, never verified facts. Similarity scores measure lexical or estimated semantic overlap, not agreement.</p>
+          <p>Under-18 protections filter sensitive-keyword matches and hide thumbnails across analysis, discovery, exports, and comparisons. Age selection is self-declared and is not identity verification.</p>
+        </article>
+
+        <article class="detail-card">
+          <h3>Team members</h3>
+          <p>Hackathon prototype built for transparent media literacy. Add your team roster in <code>README.md</code> and <code>templates/about.html</code> before public presentation (no placeholder names fabricated).</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark">N</span><span>News<span class="brand-light">Lens</span></span></a>
+    <span>Read widely. Think clearly.</span>
+    <span>Automated analysis can be wrong.</span>
+  </footer>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

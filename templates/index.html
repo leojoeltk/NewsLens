@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="{{ site_lang }}" dir="{{ site_dir }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f6">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="description" content="NewsLens summarizes news, surfaces language signals, and compares multi-source coverage while keeping original sources visible.">
+  <title>NewsLens — Understand the story</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='addons.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('home') }}">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8 11h6"/></svg>
+      </span>
+      <span>News<span class="brand-light">Lens</span></span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#analyzer">{{ t('nav_analyze') }}</a>
+      <a href="#dashboard">{{ t('nav_dashboard') }}</a>
+      <a href="#discover">{{ t('nav_discover') }}</a>
+      <a href="#history">{{ t('nav_history') }}</a>
+      <a href="{{ url_for('studio') }}">{{ t('nav_studio') }}</a>
+      <a href="{{ url_for('showcase') }}">{{ t('nav_showcase') }}</a>
+      <a href="{{ url_for('about') }}">{{ t('nav_about') }}</a>
+    </nav>
+    <div class="header-actions">
+      <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐ <span>Theme</span></button>
+      <form class="age-control lang-control" action="{{ url_for('set_language') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+        <label for="ui-lang">{{ t('lang_label') }}</label>
+        <select id="ui-lang" name="lang" onchange="this.form.submit()" aria-label="Website interface language">
+          {% for code, label in ui_languages %}
+            <option value="{{ code }}" {{ 'selected' if site_lang == code else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      <form class="age-control" action="{{ url_for('set_age') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="age">{{ t('age_label') }}</label>
+        <select id="age" name="age" onchange="this.form.submit()" title="Self-declared age setting; not identity verification">
+          <option value="minor" {{ 'selected' if not adult else '' }}>{{ t('age_minor') }}</option>
+          <option value="adult" {{ 'selected' if adult else '' }}>{{ t('age_adult') }}</option>
+        </select>
+      </form>
+      {% if supabase_enabled and user %}
+        <form class="inline-form" action="{{ url_for('auth_signout') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="secondary-button" type="submit" title="Signed in as {{ user.email }}">Sign out</button>
+        </form>
+      {% elif supabase_enabled %}
+        <a class="secondary-button" href="#auth">Sign in</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="pulse"></span> {{ t('hero_eyebrow') }}</div>
+        <h1>{{ t('hero_title_1') }}<br><em>{{ t('hero_title_2') }}</em></h1>
+        <p>{{ t('hero_desc') }}</p>
+        <div class="hero-cta-row">
+          <a class="hero-link" href="#analyzer">{{ t('hero_cta') }} <span>↓</span></a>
+          <span class="pill status-pill">{{ ai_status.label }}</span>
+          <span class="pill status-pill">{{ 'Supabase Auth + RLS' if supabase_enabled else 'Local SQLite mode' }}</span>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="news-card card-back"><span class="mini-line"></span><span class="mini-line short"></span><span class="mini-block"></span></div><div class="news-card card-front"><div class="card-top"><span>THE DAILY BRIEF</span><span class="card-dot"></span></div><div class="card-image"></div><span class="mini-line"></span><span class="mini-line short"></span><div class="card-tag">3 min read</div></div><div class="floating-chip">✦ &nbsp; Grounded sources</div></div>
+    </section>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="flash-stack" role="status">{% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+
+    {% if supabase_enabled and not user %}
+    <section class="section-wrap auth-section" id="auth">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">ACCOUNT &amp; PRIVACY</div>
+          <h2>Sign in to NewsLens</h2>
+        </div>
+        <span class="section-note">Protected by Supabase Auth &amp; PostgreSQL Row Level Security</span>
+      </div>
+      <div class="auth-grid">
+        <form class="input-card" action="{{ url_for('auth_signin') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <h3>Sign in</h3>
+          <label class="field-label" for="signin-email">Email</label>
+          <input id="signin-email" name="email" type="email" required placeholder="you@example.com">
+          <label class="field-label" for="signin-password">Password</label>
+          <input id="signin-password" name="password" type="password" required placeholder="Your password">
+          <button class="primary-button" type="submit">Sign in <span>→</span></button>
+        </form>
+        <form class="input-card" action="{{ url_for('auth_signup') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <h3>Create account</h3>
+          <label class="field-label" for="signup-email">Email</label>
+          <input id="signup-email" name="email" type="email" required placeholder="you@example.com">
+          <label class="field-label" for="signup-password">Password <span>6+ characters</span></label>
+          <input id="signup-password" name="password" type="password" minlength="6" required placeholder="Create a password">
+          <button class="secondary-button auth-submit" type="submit">Create account <span>→</span></button>
+        </form>
+      </div>
+    </section>
+    {% endif %}
+
+    <section class="dashboard section-wrap" id="dashboard">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">{{ t('dash_eyebrow') }}</div>
+          <h2>{{ t('dash_heading') }}</h2>
+        </div>
+        <span class="section-note">
+          {% if user and supabase_enabled %}Signed in as {{ user.email }} · Private via RLS{% else %}Calculated from your saved analyses{% endif %}
+          {% if dashboard.total %} · Avg Trust Score: <strong>{{ (dashboard.avg_trust_score ~ '/100') if dashboard.avg_trust_score is not none else 'Insufficient information' }}</strong>{% endif %}
+        </span>
+      </div>
+      <div class="metric-grid">
+        <article class="metric-card" data-metric="total"><span>{{ t('metric_analyzed') }}</span><strong>{{ dashboard.total }}</strong><small>{{ 'In your Supabase account' if supabase_enabled else 'Saved in local SQLite' }}</small></article>
+        <article class="metric-card" data-metric="compared"><span>{{ t('metric_in_comp') }}</span><strong>{{ dashboard.compared }}</strong><small>Distinct saved articles included in comparisons</small></article>
+        <article class="metric-card" data-metric="saved_comparisons"><span>{{ t('metric_saved_comp') }}</span><strong>{{ dashboard.saved_comparisons }}</strong><small>Comparison reports saved (excludes unanalyzed headlines)</small></article>
+        <article class="metric-card" data-metric="distinct_sources"><span>{{ t('metric_sources') }}</span><strong>{{ dashboard.coverage_diversity.distinct_sources }}</strong><small>Distinct source domains ({{ dashboard.coverage_diversity.pasted_only }} pasted)</small></article>
+      </div>
+      {% if dashboard.saved_comparisons == 0 %}
+      <div class="comparison-guidance">
+        <div><b>No saved comparisons yet.</b><span>Analyze a story and click <strong>Analyze &amp; Compare</strong> on a related article, or select 2–5 saved articles in your reading trail below.</span></div>
+        <a href="#history">Choose articles <span>→</span></a>
+      </div>
+      {% endif %}
+      <div class="analytics-grid">
+        <article class="chart-card"><h3>Perspective / tone distribution</h3><p class="chart-description">Counts by estimated tone. Tone is a language signal, not source ideology or accuracy.</p><canvas id="tone-chart" aria-label="Chart showing saved analyses by estimated tone"></canvas><div class="chart-fallback">{% for label,count in dashboard.tones.items() %}<span>{{ label }}: {{ count }}</span>{% else %}<span>Analyze articles to see tone counts.</span>{% endfor %}</div></article>
+        <article class="chart-card"><h3>Sources compared</h3><p class="chart-description">Most frequent source domains across saved analyses.</p><canvas id="source-chart" aria-label="Chart showing saved articles by source domain"></canvas><div class="chart-fallback">{% for label,count in dashboard.sources.items() %}<span>{{ label }}: {{ count }}</span>{% else %}<span>Article URLs will populate source counts.</span>{% endfor %}</div></article>
+        <article class="chart-card"><h3>Keyword frequency</h3><p class="chart-description">Repeated non-stop-word terms in saved text.</p><canvas id="keyword-chart" aria-label="Chart showing frequent extracted keywords"></canvas><div class="chart-fallback">{% for label,count in dashboard.keywords.items() %}<span>{{ label }}: {{ count }}</span>{% else %}<span>Analyze articles to see keyword frequency.</span>{% endfor %}</div></article>
+        <article class="chart-card"><h3>Coverage diversity &amp; trending topics</h3><p class="chart-description">Article counts per keyword topic cluster across your saved history.</p><canvas id="topic-chart" aria-label="Chart showing trending topic clusters in saved analyses"></canvas><div class="chart-fallback">{% for item in dashboard.topics %}<span>{{ item.topic }}: {{ item.count }}</span>{% else %}<span>Analyze articles to see topic clusters.</span>{% endfor %}</div></article>
+        <article class="chart-card"><h3>Entity relationships (co-mentions)</h3><p class="chart-description">Entities appearing in the same article when NER is active. Co-mention does not imply a real-world relationship.</p><canvas id="entity-chart" aria-label="Chart showing named entities mentioned together"></canvas><div class="chart-fallback">{% for item in dashboard.entity_mentions %}<span>{{ item.pair }}: {{ item.count }}</span>{% else %}<span>Unavailable until spaCy or an AI provider extracts entities.</span>{% endfor %}</div></article>
+        <article class="chart-card"><h3>Recent article similarity heatmap</h3><p class="chart-description">TF-IDF lexical vector similarity (%) across up to 5 recent saved articles. Similarity is not agreement or truth.</p>
+          {% if dashboard.recent_similarity %}
+            <div class="heatmap-scroll">
+              <table class="heatmap-table compact-heatmap" aria-label="Similarity heatmap of recent saved articles">
+                <thead><tr><th scope="col">Article</th>{% for item in dashboard.recent_similarity %}<th scope="col">#{{ item.id }}<small>{{ item.title }}</small></th>{% endfor %}</tr></thead>
+                <tbody>{% for row in dashboard.recent_similarity %}<tr><th scope="row">#{{ row.id }} {{ row.title }}</th>{% for value in row['values'] %}<td><span class="heat-cell" style="--heat: {{ value }}%">{{ value }}%</span></td>{% endfor %}</tr>{% endfor %}</tbody>
+              </table>
+            </div>
+          {% else %}
+            <p class="empty-inline">Analyze at least two articles to generate a recent-article similarity heatmap.</p>
+          {% endif %}
+        </article>
+      </div>
+      {% if dashboard.topics %}
+      <article class="topic-card standalone-topic-card">
+        <h3>Topic clusters &amp; linked stories</h3>
+        <ul class="topic-list">
+          {% for item in dashboard.topics %}
+          <li>
+            <span><b>{{ item.topic }}</b> {% if item.related_terms %}<small>Related: {{ item.related_terms|join(', ') }}</small>{% endif %}<small>{{ item.examples|join(' · ') }}</small></span>
+            <b>{{ item.count }}</b>
+          </li>
+          {% endfor %}
+        </ul>
+      </article>
+      {% endif %}
+    </section>
+
+    <section class="analyzer section-wrap" id="analyzer">
+      <div class="section-heading"><div><div class="eyebrow">{{ t('analyzer_eyebrow') }}</div><h2>{{ t('analyzer_heading') }}</h2></div><span class="section-note">{{ t('analyzer_note') }}</span></div>
+      <form class="input-card" action="{{ url_for('analyze') }}" method="post" id="analysis-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="input_mode" id="input_mode" value="text">
+        <div class="input-tabs" role="tablist">
+          <button type="button" class="tab active" data-target="text-panel" data-mode="text" role="tab" aria-selected="true">{{ t('tab_paste') }}</button>
+          <button type="button" class="tab" data-target="url-panel" data-mode="url" role="tab" aria-selected="false">{{ t('tab_url') }}</button>
+        </div>
+        <div id="text-panel" class="input-panel active-panel">
+          <label class="field-label" for="title">Article headline <span>optional</span></label>
+          <input id="title" name="title" type="text" maxlength="300" placeholder="Add a headline in any language to help find related coverage">
+          <label class="field-label" for="article_text">Article text</label>
+          <textarea id="article_text" name="article_text" rows="8" maxlength="60000" placeholder="Paste the full article in any language (English, Español, हिन्दी, தமிழ், العربية, 中文, 日本語, Français, Deutsch, Русский…)"></textarea>
+          <div class="input-foot"><span>At least 80 characters · Up to 60,000</span><span id="char-count">0 characters</span></div>
+        </div>
+        <div id="url-panel" class="input-panel">
+          <label class="field-label" for="url">Public article URL</label>
+          <input id="url" name="url" type="url" maxlength="2000" placeholder="https://example.com/news/article">
+          <p class="helper">NewsLens respects site access limits and never bypasses paywalls or blocks. If a site restricts automated reading, paste the article text instead.</p>
+        </div>
+        <div class="safety-note"><span class="shield" aria-hidden="true">◇</span><span>Summaries, tone labels, and Trust Scores are automated estimates—not fact checks, political bias labels, or guarantees of accuracy.</span></div>
+        <div class="analyzer-actions-row">
+          <button class="primary-button" type="submit" {% if supabase_enabled and not user %}disabled title="Sign in above to analyze and save articles"{% endif %}>{{ t('btn_analyze') }} <span>→</span></button>
+        </div>
+        {% if supabase_enabled and not user %}<p class="helper">Sign in above to run and save analyses under your private account.</p>{% endif %}
+      </form>
+      <form class="demo-seed-bar" action="{{ url_for('demo_seed') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <span>Want to test multi-source comparison immediately?</span>
+        <button class="secondary-button" type="submit" {% if supabase_enabled and not user %}disabled title="Sign in above first"{% endif %}>Load 3 fictional demo stories ↗</button>
+      </form>
+    </section>
+
+    {% set active_article = result if result and not result.blocked else detail %}
+    {% if result and result.blocked %}
+    <section class="results section-wrap" id="results" aria-live="polite">
+      <div class="blocked-card"><span class="blocked-icon">!</span><div><div class="eyebrow">CONTENT FILTER</div><h2>{{ result.title }}</h2><p>{{ result.message }} The age setting is self-declared and is not identity verification.</p></div></div>
+    </section>
+    {% elif active_article %}
+    <section class="results section-wrap" id="{{ 'results' if result else 'saved-article' }}" aria-live="polite">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">{{ '02 / YOUR ANALYSIS' if result else 'SAVED REPORT · #' ~ active_article.id }}</div>
+          <h2>{{ active_article.title }}</h2>
+          <p class="article-byline">
+            Source: <b>{{ active_article.source_name or 'Pasted text' }}</b>
+            {% if active_article.author %} · By {{ active_article.author }}{% endif %}
+            {% if active_article.published_at %} · {{ active_article.published_at }}{% endif %}
+            · Saved {{ active_article.created_at[:16] if active_article.created_at else 'just now' }}
+          </p>
+        </div>
+        <span class="pill">Analysis #{{ active_article.id }}</span>
+      </div>
+
+      {% if article_comparison_status %}
+      <div class="comparison-status-banner {{ 'is-compared' if article_comparison_status.compared else '' }}" id="article-comparison-status">
+        <div class="comparison-status-main">
+          <span class="pill status-badge">{{ 'Compared' if article_comparison_status.compared else 'Not yet compared' }}</span>
+          {% if article_comparison_status.compared %}
+            <span>
+              Compared in <strong>{{ article_comparison_status.comparison_count }}</strong> saved comparison{{ 's' if article_comparison_status.comparison_count != 1 else '' }}
+              with <strong>{{ article_comparison_status.other_source_count }}</strong> other source{{ 's' if article_comparison_status.other_source_count != 1 else '' }}
+              ({{ article_comparison_status.other_article_count }} other article{{ 's' if article_comparison_status.other_article_count != 1 else '' }}).
+            </span>
+          {% else %}
+            <span>Not compared yet. Use <strong>Analyze &amp; Compare</strong> on a related story below or select 2–5 saved articles in <a href="#history">History</a>.</span>
+          {% endif %}
+        </div>
+        {% if article_comparison_status.comparisons %}
+        <div class="comparison-status-links">
+          {% for c in article_comparison_status.comparisons %}
+            <a class="secondary-button" href="{{ url_for('view_comparison', comparison_id=c.id) }}">{{ c.title[:54] }} ↗</a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      {% if related_fallback %}
+      <article class="detail-card fallback-compare-card" id="related-fallback-card" role="region" aria-label="Paste article text fallback">
+        <div class="eyebrow">EXTRACTION FALLBACK</div>
+        <h3>Could not extract that related story automatically</h3>
+        <p class="fallback-error-msg">{{ related_fallback.error }}</p>
+        <p>You can paste the article text from <a href="{{ related_fallback.url }}" target="_blank" rel="noopener noreferrer">{{ related_fallback.title or related_fallback.url }} ↗</a> below to analyze it and save a comparison with <b>{{ active_article.title }}</b>.</p>
+        <form class="fallback-compare-form" action="{{ url_for('compare_related') }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="base_id" value="{{ related_fallback.base_id }}">
+          <input type="hidden" name="url" value="{{ related_fallback.url }}">
+          <input type="hidden" name="source_name" value="{{ related_fallback.source_name }}">
+          <label class="field-label" for="fallback-title">Related article headline</label>
+          <input id="fallback-title" name="title" type="text" maxlength="300" value="{{ related_fallback.title }}">
+          <label class="field-label" for="fallback-text">Paste article text (at least 80 characters)</label>
+          <textarea id="fallback-text" name="article_text" rows="6" maxlength="60000" required placeholder="Paste the full text of the related article here..."></textarea>
+          <button class="primary-button" type="submit">Analyze pasted text &amp; compare <span>→</span></button>
+        </form>
+      </article>
+      {% endif %}
+
+      {% if active_article.tone == 'Unavailable' %}
+      <div class="unsupported-banner" role="note">
+        <strong>Tone signal unavailable for {{ active_article.language }}</strong>
+        <p>{{ active_article.tone_evidence.explanation or 'Configure an AI provider for deeper semantic tone analysis in this language.' }}</p>
+      </div>
+      {% endif %}
+
+      <div class="result-grid">
+        <article class="result-card summary-card">
+          <div class="result-label"><span class="label-icon green">✦</span><span>SUMMARY · {{ active_article.summary_method|upper }}</span></div>
+          <p class="summary-text">{{ active_article.summary }}</p>
+          <button class="copy-button" type="button" data-copy="{{ active_article.summary }}">Copy summary</button>
+          <div class="reading-pill">About {{ active_article.reading_minutes }} min read · {{ active_article.language }}</div>
+          {% if active_article.source_url %}
+            <a class="source-link" href="{{ active_article.source_url }}" target="_blank" rel="noopener noreferrer">Read original source article ↗</a>
+          {% else %}
+            <span class="source-link muted-link">Pasted article · no source URL provided</span>
+          {% endif %}
+        </article>
+
+        <article class="result-card tone-card">
+          <div class="result-label"><span class="label-icon purple">◉</span><span>PERSPECTIVE &amp; TONE ESTIMATE</span></div>
+          <div class="tone-word">{{ active_article.tone }}</div>
+          <p>{{ active_article.tone_evidence.explanation }}</p>
+          {% if active_article.tone_confidence is not none %}
+            <div class="strength-row"><span>Model confidence</span><strong>{{ (active_article.tone_confidence * 100)|round|int }}%</strong></div>
+            <div class="meter"><span style="width: {{ (active_article.tone_confidence * 100)|round|int }}%"></span></div>
+          {% elif active_article.tone != 'Unavailable' and active_article.tone_method == 'textblob' %}
+            <div class="strength-row"><span>Signal strength estimate (not calibrated confidence)</span><strong>{{ (active_article.tone_strength * 100)|round|int }}%</strong></div>
+            <div class="meter"><span style="width: {{ (active_article.tone_strength * 100)|round|int }}%"></span></div>
+          {% else %}
+            <div class="strength-row"><span>Method: {{ active_article.tone_method }} (no numeric confidence claimed)</span></div>
+          {% endif %}
+          <small class="caveat-inline">Sentiment is not political stance, factual accuracy, or bias.</small>
+        </article>
+
+        {% set ta = active_article.trust_assessment %}
+        <article class="result-card trust-card" id="trust-score-card">
+          <div class="result-label"><span class="label-icon amber">⌁</span><span>TRUST SCORE (TRANSPARENCY ESTIMATE)</span></div>
+          {% if ta and not ta.sufficient %}
+            <div class="trust-insufficient">Insufficient information</div>
+            <div class="trust-coverage-pill">{{ ta.coverage_label }} · Minimum 3 signals required</div>
+            <p>Too few signals could be assessed to report a numeric score. Missing or inaccessible metadata does not mean the article is unreliable.</p>
+          {% else %}
+            {% set score_val = ta.display_score if ta else active_article.trust_score %}
+            <div class="score-line"><strong>{{ score_val }}</strong><span>/ 100</span><div class="score-ring" style="--score: {{ score_val }}%"></div></div>
+            <div class="meter trust-meter"><span style="width: {{ score_val }}%"></span></div>
+            {% if ta %}<div class="trust-coverage-pill">{{ ta.coverage_label }}</div>{% endif %}
+            <p>Measures observable attribution, evidence links, corroboration, and policy signals—it does not prove whether the article is true or false.</p>
+          {% endif %}
+          <small class="caveat-inline">Does not use tone, sentiment, political stance, or source popularity. <a href="#trust-breakdown-card">Inspect all 5 signals &amp; weights ↓</a></small>
+        </article>
+      </div>
+
+      {% if ta and ta.signals %}
+      <article class="detail-card wide-card trust-breakdown-card" id="trust-breakdown-card">
+        <div class="trust-breakdown-head">
+          <div>
+            <h3>Trust Score (transparency estimate) — Signal-by-Signal Evidence</h3>
+            <p>{{ ta.disclaimer }}</p>
+          </div>
+          <div class="trust-summary-badge">
+            <strong>{{ ta.status_label }}</strong>
+            <span>{{ ta.coverage_label }}</span>
+          </div>
+        </div>
+        <div class="trust-signal-list">
+          {% for sig in ta.signals %}
+          <div class="trust-signal-row status-{{ sig.status|lower|replace(' ', '-') }}">
+            <div class="trust-signal-top">
+              <div>
+                <strong>{{ sig.title }}</strong>
+                <span class="signal-weight">Weight: {{ sig.weight }} pts</span>
+              </div>
+              <div class="trust-signal-badges">
+                <span class="signal-status-pill {{ sig.status|lower|replace(' ', '-') }}">{{ sig.status }}</span>
+                <span class="signal-points">
+                  {% if sig.status == 'Unable to assess' %}Not scored{% else %}+{{ sig.points }} / {{ sig.weight }} pts{% endif %}
+                </span>
+              </div>
+            </div>
+            <p class="signal-summary">{{ sig.summary }}</p>
+            {% if sig.evidence %}
+            <ul class="signal-evidence-list">
+              {% for ev in sig.evidence %}
+                <li>
+                  {% if ev.url %}
+                    <a href="{{ ev.url }}" {% if ev.url.startswith('http') %}target="_blank" rel="noopener noreferrer"{% endif %}>{{ ev.label }} ↗</a>
+                  {% else %}
+                    {{ ev.label }}
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        <details class="trust-method-details">
+          <summary>Scoring method &amp; signal weights (100 points total)</summary>
+          <p>Scores sum only assessed signals. Signals marked <b>Unable to assess</b> are never treated as proof of unreliability; if fewer than 3 of 5 signals can be assessed, NewsLens shows <b>Insufficient information</b> instead of a numeric score. Corroboration compares full analyzed article texts and excludes syndicated copies.</p>
+          <ul>
+            <li><b>20 pts:</b> Author, publisher, and publication date are identified</li>
+            <li><b>20 pts:</b> Sources and quotations are clearly attributed</li>
+            <li><b>25 pts:</b> Links to supporting evidence, such as reports, data, or primary documents</li>
+            <li><b>25 pts:</b> Key claims are corroborated by independent articles that have been analyzed</li>
+            <li><b>10 pts:</b> The publisher’s correction or editorial policy is available</li>
+          </ul>
+        </details>
+      </article>
+      {% endif %}
+
+      <div class="analysis-sections">
+        <article class="detail-card">
+          <h3>Key points</h3>
+          <ul>{% for point in active_article.key_points %}<li>{{ point }}</li>{% else %}<li>No distinct key points were extracted.</li>{% endfor %}</ul>
+        </article>
+
+        <article class="detail-card">
+          <h3>Reading complexity &amp; keywords</h3>
+          <p><b>Complexity:</b> {{ active_article.reading_complexity.label or 'Unavailable' }} — {{ active_article.reading_complexity.message or 'No complexity details.' }}</p>
+          <div class="chips">{% for word in active_article.keywords %}<span>{{ word.word }} <b>{{ word.count }}</b></span>{% else %}<span>No keywords detected.</span>{% endfor %}</div>
+        </article>
+
+        <article class="detail-card">
+          <h3>Named entities</h3>
+          <p class="model-status {{ 'available' if active_article.entities.available else '' }}">{{ active_article.entities.message }}</p>
+          {% for label,items in [('People',active_article.entities.people),('Organizations',active_article.entities.organizations),('Locations',active_article.entities.locations)] %}
+            <p><b>{{ label }}:</b> {{ items|join(', ') if items else 'None extracted' }}</p>
+          {% endfor %}
+        </article>
+
+        <article class="detail-card">
+          <h3>Event timeline</h3>
+          {% if active_article.timeline %}
+            <p>Dates extracted directly from article sentences (unverified):</p>
+            <ul>{% for item in active_article.timeline %}<li><b>{{ item.date_text }}</b> — {{ item.evidence }}</li>{% endfor %}</ul>
+          {% else %}
+            <p>No explicit calendar dates matched in this article.</p>
+          {% endif %}
+        </article>
+
+        <article class="detail-card wide-card">
+          <h3>Language evidence &amp; emotional wording</h3>
+          <p>{{ active_article.tone_evidence.explanation }}</p>
+          {% set sig = active_article.tone_evidence.signal_words if active_article.tone_evidence else {} %}
+          {% if sig and (sig.supportive or sig.critical or sig.emotional) %}
+          <div class="signal-word-strip">
+            {% if sig.supportive %}<div class="signal-group"><b>Supportive cues:</b> <span class="chips">{% for w in sig.supportive %}<span class="sig-pos">{{ w }}</span>{% endfor %}</span></div>{% endif %}
+            {% if sig.critical %}<div class="signal-group"><b>Critical cues:</b> <span class="chips">{% for w in sig.critical %}<span class="sig-neg">{{ w }}</span>{% endfor %}</span></div>{% endif %}
+            {% if sig.emotional %}<div class="signal-group"><b>Emotional cues:</b> <span class="chips">{% for w in sig.emotional %}<span class="sig-emo">{{ w }}</span>{% endfor %}</span></div>{% endif %}
+          </div>
+          {% endif %}
+          <div class="evidence-columns">
+            <div><b>Positive language signals</b>{% for sentence in active_article.tone_evidence.positive %}<blockquote>{{ sentence }}</blockquote>{% else %}<p>No clearly positive sentence signals.</p>{% endfor %}</div>
+            <div><b>Negative language signals</b>{% for sentence in active_article.tone_evidence.negative %}<blockquote>{{ sentence }}</blockquote>{% else %}<p>No clearly negative sentence signals.</p>{% endfor %}</div>
+            <div><b>Emotional / charged signals</b>{% for sentence in active_article.tone_evidence.charged %}<blockquote>{{ sentence }}</blockquote>{% else %}<p>No strong emotional polarity signals detected.</p>{% endfor %}</div>
+          </div>
+        </article>
+
+        <article class="detail-card wide-card publisher-research-card" data-source-url="{{ active_article.source_url or '' }}">
+          <div class="publisher-head">
+            <div>
+              <h3>Publisher reliability &amp; web evidence</h3>
+              {% if active_article.source_url %}
+                <p><b>Insufficient evidence</b> · Host: <code>{{ active_article.source_name }}</code>. Search candidate references for ownership, editorial standards, corrections policies, and independent assessments.</p>
+              {% else %}
+                <p><b>Insufficient evidence</b> · Pasted text has no original publisher URL. Add an article URL to research publisher disclosures.</p>
+              {% endif %}
+            </div>
+            {% if active_article.source_url %}
+              <button class="secondary-button" type="button" id="publisher-research-btn" data-url="{{ active_article.source_url }}">Search publisher evidence ↗</button>
+            {% endif %}
+          </div>
+          <div id="publisher-research-output" class="publisher-research-output" aria-live="polite"></div>
+        </article>
+
+        {% if active_article.claims %}
+        <article class="detail-card wide-card">
+          <h3>Claim-like statements (review manually)</h3>
+          <p>Extracted by attribution/claim phrasing cues; each statement must be verified against primary sources.</p>
+          <ul>{% for claim in active_article.claims %}<li>“{{ claim }}”</li>{% endfor %}</ul>
+        </article>
+        {% endif %}
+      </div>
+
+      <article class="detail-card smart-reader-card" data-analysis-id="{{ active_article.id }}">
+        <div class="reader-head">
+          <div>
+            <h3>Original text with interactive smart highlighting</h3>
+            <p>Click any sentence to inspect why it was highlighted in context. Automated signals are not fact checks or bias verdicts.</p>
+          </div>
+          <div class="highlight-legend">
+            <span class="leg key">Key sentence</span>
+            <span class="leg claim">Claim cue</span>
+            <span class="leg emotional">Emotional language</span>
+          </div>
+        </div>
+        <div class="smart-reader-layout">
+          <div class="highlighted-text">
+            {% if active_article.highlights %}
+              {% for h in active_article.highlights %}
+                <button type="button"
+                  class="hl-sentence {{ h.tags|join(' ') }}"
+                  data-sentence-index="{{ h.index }}"
+                  title="Click for grounded explanation">{{ h.text }}</button>
+              {% endfor %}
+            {% else %}
+              <div class="original-content">{{ active_article.article_text }}</div>
+            {% endif %}
+          </div>
+          <aside class="sentence-inspector" id="sentence-inspector" aria-live="polite">
+            <div class="eyebrow">SENTENCE EXPLANATION</div>
+            <p class="inspector-placeholder">Click any sentence on the left to open an explanation grounded in that sentence and its surrounding context.</p>
+          </aside>
+        </div>
+      </article>
+
+      <article class="detail-card qa-card" data-qa-scope="article" data-qa-id="{{ active_article.id }}">
+        <h3>Ask a question about this article</h3>
+        <p>Answers are grounded in the analyzed article text with verbatim passage citations. If the text lacks the answer, NewsLens says so.</p>
+        <form class="qa-form" id="article-qa-form">
+          <input type="text" name="question" maxlength="400" placeholder="e.g., Who is quoted, what evidence is cited, or what date is mentioned?" required>
+          <button class="primary-button qa-submit" type="submit">Ask <span>→</span></button>
+        </form>
+        <div class="qa-output" id="article-qa-output" aria-live="polite"></div>
+      </article>
+
+      <div class="result-actions">
+        {% if result %}<a class="secondary-button" href="{{ url_for('view_article', analysis_id=active_article.id) }}">Open saved report</a>{% endif %}
+        <a class="secondary-button" href="{{ url_for('report_pdf', analysis_id=active_article.id) }}">Download PDF report</a>
+        <form class="feedback-bar" action="{{ url_for('feedback', analysis_id=active_article.id) }}" method="post">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="feedback-kind">Feedback / Report issue</label>
+          <select id="feedback-kind" name="kind">
+            <option value="helpful">Helpful</option>
+            <option value="not_helpful">Not helpful</option>
+            <option value="incorrect_summary">Report: Incorrect summary</option>
+            <option value="incorrect_tone">Report: Incorrect tone</option>
+            <option value="incorrect_entities">Report: Incorrect entities</option>
+            <option value="incorrect_trust">Report: Incorrect Trust Score</option>
+            <option value="other">Other issue</option>
+          </select>
+          <input name="note" maxlength="500" placeholder="Optional note explaining what was wrong">
+          <button type="submit">Send</button>
+        </form>
+      </div>
+
+      <div class="related-block" id="related-coverage">
+        <div class="section-heading compact">
+          <div><div class="eyebrow">MORE COVERAGE</div><h2>Related stories</h2></div>
+          <span class="section-note">Related headlines do not count as analyzed until you click Analyze &amp; Compare (respects publisher access rules)</span>
+        </div>
+
+        {% if related_saved %}
+        <div class="related-saved-box">
+          <h3>Related saved articles in your history</h3>
+          <div class="related-saved-list">
+            {% for saved in related_saved %}
+            <div class="related-saved-item">
+              <div>
+                <a href="{{ url_for('view_article', analysis_id=saved.id) }}"><b>{{ saved.title }}</b></a>
+                <small>{{ saved.source_name }} · {{ saved.tone }} tone · Trust {{ saved.trust_score }}/100</small>
+              </div>
+              <form action="{{ url_for('compare') }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="ids" value="{{ active_article.id }}">
+                <input type="hidden" name="ids" value="{{ saved.id }}">
+                <button class="secondary-button" type="submit">Compare with current article →</button>
+              </form>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        {% if related_stories is not none %}
+          {% if related_stories %}
+            {% set show_compare_action = true %}
+            <div class="news-grid">{% for story in related_stories %}{% include 'story_card.html' %}{% endfor %}</div>
+          {% else %}
+            <div class="empty-state">No matching live headlines were returned from Google News RSS right now. Try searching a topic in <a href="#discover">Discover</a> or compare saved articles in <a href="#history">History</a>.</div>
+          {% endif %}
+        {% else %}
+          <div id="live-related-grid" data-related-article-id="{{ active_article.id }}" data-adult="{{ '1' if adult else '0' }}">
+            <div class="empty-state">
+              Loading live related headlines…
+              <a href="{{ url_for('view_article', analysis_id=active_article.id, related='1', _anchor='related-coverage') }}">Load without JavaScript ↗</a>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+
+    {% if comparison %}
+    <section class="comparison-wrap section-wrap" id="comparison">
+      {% if comparison_created %}
+      <div class="flash success" role="status">
+        Saved comparison #{{ comparison_id }} created. Automated comparisons are estimates—review each linked source article below.
+      </div>
+      {% endif %}
+      <div class="section-heading">
+        <div><div class="eyebrow">SAVED COMPARISON · #{{ comparison_id }}</div><h2>{{ comparison_title }}</h2></div>
+        <span class="pill">{{ comparison.articles|length }} articles</span>
+      </div>
+      <p class="method-note">{{ comparison.written_explanation }}<br><b>Method note:</b> {{ comparison.method_note }} {{ comparison.discrepancy_note }}</p>
+
+      <article class="detail-card matrix-card">
+        <h3>Comparison table</h3>
+        <table class="data-table">
+          <thead><tr><th scope="col">Article</th><th scope="col">Source</th><th scope="col">Tone estimate</th><th scope="col">Trust Score</th><th scope="col">Complexity</th><th scope="col">Link</th></tr></thead>
+          <tbody>
+            {% for item in comparison.articles %}
+            <tr>
+              <td><a href="{{ url_for('view_article', analysis_id=item.id) }}"><b>{{ item.title }}</b></a></td>
+              <td>{{ item.source }}</td>
+              <td>{{ item.tone }}</td>
+              <td>{% if item.trust_assessment and not item.trust_assessment.sufficient %}Insufficient information ({{ item.trust_assessment.coverage_label }}){% elif item.trust_assessment %}{{ item.trust_assessment.display_score }}/100 ({{ item.trust_assessment.coverage_label }}){% else %}{{ item.trust_score }}/100{% endif %}</td>
+              <td>{{ item.reading_complexity }} ({{ item.reading_minutes }}m)</td>
+              <td>{% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Source ↗</a>{% else %}Pasted{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </article>
+
+      <div class="comparison-grid">
+        {% for item in comparison.articles %}
+        <article class="comparison-card">
+          <div class="news-source">{{ item.source }} · {{ item.tone }} tone · Trust: {% if item.trust_assessment and not item.trust_assessment.sufficient %}Insufficient information{% else %}{{ item.trust_score }}/100{% endif %}</div>
+          <h3>{{ item.title }}</h3>
+          <p>{{ item.summary }}</p>
+          {% if item.source_url %}<a class="source-link" href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">Open original source ↗</a>{% endif %}
+          <a class="source-link" href="{{ url_for('view_article', analysis_id=item.id) }}">View full analysis</a>
+          <details><summary>Claim-like statements ({{ item.claims|length }})</summary><ul>{% for claim in item.claims %}<li>“{{ claim }}”</li>{% else %}<li>No statements matched claim cues.</li>{% endfor %}</ul></details>
+          <div class="chips">{% for word in item.keywords[:5] %}<span>{{ word.word }}</span>{% endfor %}</div>
+        </article>
+        {% endfor %}
+      </div>
+
+      <div class="comparison-analysis">
+        <article class="detail-card">
+          <h3>Shared vocabulary &amp; common points</h3>
+          {% if comparison.common_facts %}
+            <p><b>Shared points across articles:</b></p>
+            <ul>{% for fact in comparison.common_facts %}<li>{{ fact }}</li>{% endfor %}</ul>
+          {% endif %}
+          <p>Terms appearing in every article:</p>
+          <div class="chips">{% for word in comparison.common_terms %}<span>{{ word }}</span>{% else %}<span>No shared terms across all selected articles.</span>{% endfor %}</div>
+        </article>
+        <article class="detail-card">
+          <h3>Unique details &amp; perspective differences</h3>
+          <ul>{% for diff in comparison.perspective_differences %}<li>{{ diff }}</li>{% endfor %}</ul>
+          {% for item in comparison.articles %}
+            <p><b>Unique to <a href="{{ url_for('view_article', analysis_id=item.id) }}">{{ item.title[:48] }}</a>:</b></p>
+            <div class="chips">{% for word in comparison.unique_terms[item.id|string][:10] %}<span>{{ word }}</span>{% else %}<span>No distinct terms.</span>{% endfor %}</div>
+          {% endfor %}
+        </article>
+      </div>
+
+      {% if comparison.contradiction_candidates %}
+      <article class="detail-card review-alerts">
+        <h3>Possible contradiction candidates · human review required</h3>
+        <p>Automated comparison flagged these topics as potential differences. Verify directly against the linked articles.</p>
+        <ul>{% for c in comparison.contradiction_candidates %}<li><b>{{ c.topic or 'Topic' }}:</b> {{ c.reason }}{% if c.left_id and c.right_id %} — <a href="{{ url_for('view_article', analysis_id=c.left_id) }}">Source #{{ c.left_id }}</a> vs <a href="{{ url_for('view_article', analysis_id=c.right_id) }}">Source #{{ c.right_id }}</a>{% endif %}</li>{% endfor %}</ul>
+      </article>
+      {% endif %}
+
+      <article class="detail-card review-alerts">
+        <h3>Discrepancy alerts (different numbers) · review manually</h3>
+        <p>Sentence pairs with different numbers and at least two shared terms. They may reflect different time periods or scopes—not necessarily contradictions.</p>
+        {% if comparison.review_items %}
+        <div class="review-list">
+          {% for item in comparison.review_items %}
+          <div class="review-item">
+            <div><a href="{{ url_for('view_article', analysis_id=item.left_id) }}">{{ item.left_title }}</a><small>{{ item.left_source }}</small><blockquote>{{ item.left_excerpt }}</blockquote></div>
+            <span aria-hidden="true">↔</span>
+            <div><a href="{{ url_for('view_article', analysis_id=item.right_id) }}">{{ item.right_title }}</a><small>{{ item.right_source }}</small><blockquote>{{ item.right_excerpt }}</blockquote></div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}<p>No numerical discrepancy pairs matched the review rule.</p>{% endif %}
+      </article>
+
+      <article class="detail-card review-alerts">
+        <h3>Related claim comparison · human review required</h3>
+        <p>Claim-like sentences sharing three or more terms across articles. Linked to each article for context inspection.</p>
+        {% if comparison.claim_pairs %}
+        <div class="review-list">
+          {% for item in comparison.claim_pairs %}
+          <div class="review-item">
+            <div><a href="{{ url_for('view_article', analysis_id=item.left_id) }}">{{ item.left_title }}</a><small>{{ item.left_source }}</small><blockquote>{{ item.left_excerpt }}</blockquote></div>
+            <span aria-hidden="true">↔</span>
+            <div><a href="{{ url_for('view_article', analysis_id=item.right_id) }}">{{ item.right_title }}</a><small>{{ item.right_source }}</small><blockquote>{{ item.right_excerpt }}</blockquote></div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}<p>No claim pairs matched the wording rule.</p>{% endif %}
+      </article>
+
+      <article class="chart-card matrix-card">
+        <h3>Pairwise similarity heatmap</h3>
+        <p class="chart-description">{{ comparison.similarity_method }}. Similarity does not establish factual agreement or truth.</p>
+        <div class="heatmap-scroll">
+          <table class="heatmap-table" aria-label="Pairwise article similarity estimate matrix">
+            <thead><tr><th scope="col">Article</th>{% for item in comparison.articles %}<th scope="col">{{ item.source }}<small>{{ item.title }}</small></th>{% endfor %}</tr></thead>
+            <tbody>{% for row in comparison.matrix %}<tr><th scope="row">{{ row.title }}</th>{% for value in row['values'] %}<td><span class="heat-cell" style="--heat: {{ value }}%">{{ value }}%</span></td>{% endfor %}</tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        <details>
+          <summary>Pairwise overlap &amp; similarity breakdown</summary>
+          <table class="data-table">
+            <thead><tr><th scope="col">Article A</th><th scope="col">Article B</th><th scope="col">Similarity est.</th><th scope="col">Jaccard overlap</th><th scope="col">Shared terms</th></tr></thead>
+            <tbody>{% for pair in comparison.pairs %}<tr><td><a href="{{ url_for('view_article', analysis_id=pair.left_id) }}">{{ pair.left_title }}</a><small>{{ pair.left_source }}</small></td><td><a href="{{ url_for('view_article', analysis_id=pair.right_id) }}">{{ pair.right_title }}</a><small>{{ pair.right_source }}</small></td><td>{{ pair.similarity_estimate }}%</td><td>{{ pair.lexical_overlap }}%</td><td>{{ pair.shared_terms|join(', ') or 'None' }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </details>
+      </article>
+
+      <article class="detail-card">
+        <h3>Media-perspective fingerprints (observable features only)</h3>
+        <p>Built strictly from observable source, tone, and keyword emphasis in this sample—no ideology is assigned.</p>
+        {% for item in comparison.articles %}
+          <p><a href="{{ url_for('view_article', analysis_id=item.id) }}"><b>{{ item.source }} ({{ item.title[:44] }})</b></a> · {{ item.tone }} tone estimate · Trust: {% if item.trust_assessment and not item.trust_assessment.sufficient %}Insufficient information{% else %}{{ item.trust_score }}/100{% endif %} · Emphasis: {{ item.keywords|map(attribute='word')|join(', ') or 'Unavailable' }}</p>
+        {% endfor %}
+      </article>
+
+      <article class="detail-card qa-card" data-qa-scope="comparison" data-qa-id="{{ comparison_id }}">
+        <h3>Ask a question across these compared articles</h3>
+        <p>Answers cite the relevant article title and quoted passage, and say when the compared texts do not contain the answer.</p>
+        <form class="qa-form" id="comparison-qa-form">
+          <input type="text" name="question" maxlength="400" placeholder="e.g., How do the articles differ on timelines, costs, or quoted officials?" required>
+          <button class="primary-button qa-submit" type="submit">Ask <span>→</span></button>
+        </form>
+        <div class="qa-output" id="comparison-qa-output" aria-live="polite"></div>
+      </article>
+    </section>
+    {% endif %}
+
+    <section class="discover section-wrap" id="discover">
+      <div class="section-heading"><div><div class="eyebrow">{{ t('discover_eyebrow') }}</div><h2>{{ t('discover_heading') }}</h2></div><span class="section-note">Live headlines via Google News RSS (27+ languages)</span></div>
+      <form class="search-form" action="{{ url_for('home') }}#discover" method="get">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input type="search" name="topic" value="{{ topic }}" maxlength="120" placeholder="{{ t('discover_placeholder') }}" aria-label="Search news topics">
+        <select name="news_lang" aria-label="{{ t('news_lang_label') }}" class="news-lang-select">
+          {% for code, label in news_languages %}
+            <option value="{{ code }}" {{ 'selected' if (news_lang or 'auto') == code else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit">{{ t('discover_btn') }} <span>→</span></button>
+      </form>
+      {% if topic %}{% if discovery %}<div class="news-grid discovery-grid">{% for story in discovery %}{% include 'story_card.html' %}{% endfor %}</div>{% else %}<div class="empty-state">No stories found right now. Try another topic, language edition, or check your internet connection.</div>{% endif %}{% else %}<div class="discovery-hint"><span class="sparkle">✳</span><span>Search for a topic in any language edition to fetch recent coverage headlines, source names, dates, and thumbnails (hidden when under-18 protection is on).</span></div>{% endif %}
+    </section>
+
+    <section class="history section-wrap" id="history">
+      <div class="section-heading"><div><div class="eyebrow">{{ t('history_eyebrow') }}</div><h2>{{ t('history_heading') }}</h2></div><span class="section-note">{{ 'Scoped to your Supabase account via RLS' if supabase_enabled else 'Stored locally in SQLite' }}</span></div>
+      <form class="history-filter" action="{{ url_for('home') }}#history" method="get">
+        <input type="search" name="q" value="{{ history_query }}" maxlength="100" placeholder="Search titles, summaries, or source domains" aria-label="Search saved analyses">
+        <select name="tone" aria-label="Filter by tone">
+          <option value="">All tone estimates</option>
+          {% for option in ['Neutral','Supportive','Critical','Unavailable'] %}<option value="{{ option }}" {{ 'selected' if tone_filter==option else '' }}>{{ option }}</option>{% endfor %}
+        </select>
+        <label class="fav-filter"><input type="checkbox" name="fav" value="1" {{ 'checked' if fav_only else '' }}> Favorites only</label>
+        <button class="secondary-button" type="submit">Filter</button>
+        <a class="secondary-button" href="{{ url_for('export_csv') }}">Export CSV</a>
+        <a class="secondary-button" href="{{ url_for('export_json') }}">Export JSON</a>
+        <a class="secondary-button" href="{{ url_for('export_portfolio_pdf') }}">Export PDF Portfolio</a>
+      </form>
+      {% if history %}
+        <p class="helper">Select 2–5 articles to compare perspectives, claims, and similarity.</p>
+        <form action="{{ url_for('compare') }}" method="post" id="compare-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        </form>
+        <div class="history-list">
+          {% for item in history %}
+          <div class="history-item">
+            <input class="compare-check" form="compare-form" type="checkbox" name="ids" value="{{ item.id }}" aria-label="Select {{ item.title }} for comparison">
+            <div class="history-marker"></div>
+            <div class="history-copy">
+              <strong><a href="{{ url_for('view_article', analysis_id=item.id) }}">{{ item.title }}</a></strong>
+              <span>{{ item.created_at[:10] }} · {{ item.source_name }} · {{ item.tone }} tone · Trust: {% if item.trust_assessment and not item.trust_assessment.sufficient %}Insufficient information{% else %}{{ item.trust_score }}/100{% endif %}</span>
+            </div>
+            <form class="inline-form" action="{{ url_for('favorite', analysis_id=item.id) }}" method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="icon-button" type="submit" aria-label="{{ 'Remove' if item.favorite else 'Add' }} {{ item.title }} {{ 'from' if item.favorite else 'to' }} favorites">{{ '★' if item.favorite else '☆' }}</button>
+            </form>
+            <details class="history-summary"><summary>Summary</summary><p>{{ item.summary }}</p><button class="copy-button" type="button" data-copy="{{ item.summary }}">Copy summary</button></details>
+            <form class="inline-form" action="{{ url_for('delete_article', analysis_id=item.id) }}" method="post" onsubmit="return confirm('Delete this saved analysis?')">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button class="delete-button" type="submit">Delete</button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="history-actions">
+          <span class="helper compare-selection-status" id="compare-selection-status">0 selected — pick 2–5 articles to compare</span>
+          <button class="compare-button" type="submit" form="compare-form">{{ t('btn_compare') }} <span>→</span></button>
+        </div>
+      {% else %}
+        <div class="empty-state">{% if history_query or tone_filter or fav_only %}No saved articles match these filters.{% elif supabase_enabled and not user %}Sign in to view and manage your private analysis history.{% else %}Your analyzed articles will appear here.{% endif %}</div>
+      {% endif %}
+
+      {% if comparison_history %}
+      <div class="saved-comparisons">
+        <h3>Saved comparisons</h3>
+        <ul>{% for item in comparison_history %}<li><a href="{{ url_for('view_comparison', comparison_id=item.id) }}">{{ item.title }}</a><span>{{ item.created_at[:10] }}</span></li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+
+      {% if all_count %}
+      <form action="{{ url_for('delete_all') }}" method="post" class="delete-all-form" onsubmit="return confirm('Delete all your saved articles, feedback, and comparisons? This cannot be undone.')">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="delete-button" type="submit">Delete all saved history</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="about section-wrap" id="about">
+      <div class="section-heading"><div><div class="eyebrow">ABOUT &amp; DISCLAIMERS</div><h2>Built for inspection, not blind trust</h2></div><a class="secondary-button" href="{{ url_for('about') }}">Full documentation &amp; team info →</a></div>
+      <div class="about-grid">
+        <article class="detail-card"><h3>How AI &amp; NLP work</h3><p>NewsLens supports news in every script and language with Unicode sentence splitting, Unicode keyword extraction, multilingual lexical framing cues, universal readability estimates, and optional AI synthesis. Language models and heuristics are always labeled transparently.</p></article>
+        <article class="detail-card"><h3>Privacy &amp; safety</h3><p>Submitted articles and analyses are isolated per authenticated user via Supabase RLS (or stored locally when Supabase is unconfigured). Under-18 mode filters flagged content on both backend and frontend; self-declared age is not identity verification.</p></article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <a class="brand" href="{{ url_for('home') }}"><span class="brand-mark">N</span><span>News<span class="brand-light">Lens</span></span></a>
+    <span>{{ t('footer_tagline') }}</span>
+    <span>{{ t('footer_disclaimer') }}</span>
+  </footer>
+
+  <script id="dashboard-data" type="application/json">{{ dashboard|tojson }}</script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

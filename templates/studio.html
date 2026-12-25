@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="{{ site_lang }}" dir="{{ site_dir }}" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>NewsLens Studio — Interactive Media Intelligence</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@500;700&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='studio.css') }}">
+</head>
+<body>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="glow" aria-hidden="true"></div>
+
+  <div class="app">
+    <nav id="nav" aria-label="Sections">
+      <div class="logo">
+        <a href="{{ url_for('showcase') }}" style="display:contents;color:inherit;text-decoration:none">
+          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M3 9l10-6 10 6-10 6zM3 14l10 6 10-6M3 19l10 6 10-6" style="stroke:var(--acc)"/>
+          </svg>
+          <span>News<span class="brand-l">L</span>ens</span>
+        </a>
+      </div>
+      <button id="nav-toggle" type="button" aria-label="Toggle section navigation" aria-expanded="false" aria-controls="section-links">Sections</button>
+      <div id="section-links">
+        <a href="#home">Home</a>
+        <a href="#analyze">{{ t('nav_analyze') }}</a>
+        <a href="#perspective">Perspective</a>
+        <a href="#compare">Compare sources</a>
+        <a href="#advanced">Advanced &amp; Q&amp;A</a>
+        <a href="#media">{{ t('nav_dashboard') }}</a>
+        <a href="#history">{{ t('nav_history') }}</a>
+        <a href="#feedback">Feedback</a>
+        <a href="#about">{{ t('nav_about') }}</a>
+        <div class="nav-divider"></div>
+        <a href="{{ url_for('home') }}">Classic View ↗</a>
+        <a href="{{ url_for('showcase') }}">{{ t('nav_showcase') }} ↗</a>
+        <form action="{{ url_for('set_language') }}" method="post" style="padding:4px 8px">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <label for="studio-lang" style="font-size:.75rem;color:var(--mut)">{{ t('lang_label') }}</label>
+          <select id="studio-lang" name="lang" onchange="this.form.submit()" aria-label="Website interface language">
+            {% for code, label in ui_languages %}
+              <option value="{{ code }}" {{ 'selected' if site_lang == code else '' }}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        <div class="nav-meta">
+          <div>{{ ai_status.label }}</div>
+          <div>Filter: {{ '18+ enabled' if adult else 'Under-18 safe' }}</div>
+        </div>
+        <button id="theme" style="margin-top:auto" type="button">Light / dark</button>
+      </div>
+    </nav>
+
+    <main>
+      {% if supabase_enabled and not user %}
+      <div class="note" role="alert">
+        Supabase Auth is active. <a href="{{ url_for('home', _anchor='auth') }}">Sign in on the Classic View</a> first to analyze, save, and inspect your private articles.
+      </div>
+      {% endif %}
+
+      <section id="v-home">
+        <div class="g" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));align-items:center">
+          <div>
+            <h1>Read less. Compare more.</h1>
+            <p>NewsLens summarizes articles, highlights clickable language signals, checks Trust Score transparency cues, and lines up 2–5 sources side by side backed by unified SQLite/Supabase persistence.</p>
+            <textarea id="quick" aria-label="Paste an article to analyse" placeholder="Paste at least 80 characters of article text to analyse it" style="min-height:90px"></textarea>
+            <div class="r">
+              <button class="p" id="qgo" type="button">Analyse article</button>
+              <button id="seed" type="button">Load 3 fictional samples</button>
+            </div>
+          </div>
+          <svg id="hero" viewBox="0 0 280 230" aria-hidden="true"></svg>
+        </div>
+        <div class="tick" aria-hidden="true"><div>SUMMARISE &nbsp;//&nbsp; CLASSIFY &nbsp;//&nbsp; COMPARE &nbsp;//&nbsp; GROUNDED Q&amp;A &nbsp;//&nbsp; PUBLISHER RESEARCH &nbsp;//&nbsp; INSPECT THE SOURCE &nbsp;//&nbsp; SUMMARISE &nbsp;//&nbsp; CLASSIFY &nbsp;//&nbsp; COMPARE &nbsp;//&nbsp; GROUNDED Q&amp;A</div></div>
+        <div class="g" id="stats"></div>
+        <div class="g">
+          <div class="card"><h3>Recent analyses</h3><div id="recent"></div></div>
+          <div class="card"><h3>Topic clusters in your saved articles</h3><div id="trend"></div><small class="mut">Built from your saved backend analyses.</small></div>
+        </div>
+        <h3>Quick navigation</h3>
+        <div class="r" id="qn"></div>
+      </section>
+
+      <section id="v-analyze">
+        <h2>Article analysis</h2>
+        <p class="mut">Paste article text, enter a public article URL, or provide both. URL extraction verifies robots.txt, blocks private/local addresses, and stops on access restrictions.</p>
+        <div class="g article-input-grid">
+          <div>
+            <label for="txt">Article text</label>
+            <textarea id="txt" aria-label="Paste article text" placeholder="Paste at least 80 characters of article text"></textarea>
+          </div>
+          <div>
+            <label for="ttl">Article title</label>
+            <input id="ttl" placeholder="Title (optional)">
+            <div style="height:8px"></div>
+            <label for="src">Publisher label</label>
+            <input id="src" placeholder="Used when no URL is supplied">
+            <div style="height:8px"></div>
+            <label for="url">Original article URL</label>
+            <input id="url" type="url" inputmode="url" placeholder="https://publisher.example/article">
+            <p class="mut" style="font-size:.82rem;margin-top:6px">If extraction fails due to paywalls or dynamic JS, paste the article text instead.</p>
+          </div>
+        </div>
+        <div class="r">
+          <button class="p" id="go" type="button">Analyse article</button>
+          <button id="sm" type="button">Try a fictional sample</button>
+        </div>
+        <div id="res" aria-live="polite"></div>
+      </section>
+
+      <section id="v-perspective">
+        <h2>Perspective &amp; sentence evidence</h2>
+        <div id="pv"></div>
+      </section>
+
+      <section id="v-compare">
+        <h2>Multi-source comparison</h2>
+        <p class="mut">Pick 2 to 5 saved articles to compute TF-IDF vector similarity, shared/unique vocabulary, claim pairs, and numerical discrepancy alerts.</p>
+        <div id="cl"></div>
+        <div class="r"><button class="p" id="cg" type="button">Compare selected</button></div>
+        <div id="cr"></div>
+      </section>
+
+      <section id="v-advanced">
+        <h2>Advanced intelligence &amp; grounded Q&amp;A</h2>
+        <div id="av"></div>
+      </section>
+
+      <section id="v-media">
+        <h2>Media intelligence dashboard</h2>
+        <div id="md"></div>
+      </section>
+
+      <section id="v-history">
+        <h2>History &amp; reports</h2>
+        <div class="r">
+          <input id="hq" placeholder="Search articles" style="max-width:260px">
+          <select id="hf" style="max-width:170px">
+            <option value="">All tones</option>
+            <option>Neutral</option>
+            <option>Supportive</option>
+            <option>Critical</option>
+            <option>Unavailable</option>
+            <option value="fav">Favourites</option>
+          </select>
+          <button id="ej" type="button">Export JSON</button>
+          <button id="ec" type="button">Export CSV</button>
+          <button id="rp" type="button">Download PDF report</button>
+          <button id="cd" type="button">Delete all</button>
+        </div>
+        <div id="hl"></div>
+        <h3 style="margin-top:20px">Saved comparisons</h3>
+        <div id="sc"></div>
+      </section>
+
+      <section id="v-feedback">
+        <h2>Feedback</h2>
+        <div class="card">
+          <h3>Report an inaccurate result</h3>
+          <div class="r">
+            <select id="fa"></select>
+            <select id="fk">
+              <option value="helpful">Helpful</option>
+              <option value="not_helpful">Not helpful</option>
+              <option value="incorrect_summary">Summary is inaccurate</option>
+              <option value="incorrect_tone">Tone estimate is wrong</option>
+              <option value="incorrect_entities">Entities are wrong</option>
+              <option value="incorrect_trust">Trust Score is wrong</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <textarea id="fm" placeholder="What should it say instead?" style="min-height:80px"></textarea>
+          <div class="r"><button class="p" id="fs" type="button">Send report</button></div>
+          <div id="fb-status" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="v-about">
+        <h2>About unified NewsLens</h2>
+        <div class="g" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+          <div class="card">
+            <h3>Unified architecture</h3>
+            <p>Studio combines the interactive dark glassmorphic interface with NewsLens's Python Flask backend: NLTK, TextBlob, langdetect, scikit-learn TF-IDF, optional spaCy NER, optional AI providers, robots.txt-compliant URL extraction, and Brave Search publisher evidence.</p>
+          </div>
+          <div class="card">
+            <h3>Privacy &amp; persistence</h3>
+            <p>Analyses and comparisons are stored securely in SQLite or Supabase PostgreSQL with Row Level Security. API keys stay strictly server-side, and under-18 filtering applies consistently across analysis, comparisons, and exports.</p>
+          </div>
+          <div class="card">
+            <h3>Limitations</h3>
+            <p>Tone estimates, Trust Scores, and discrepancy candidates are automated heuristics—not verdicts on factual truth or political ideology. Publisher research surfaces candidate references and reports "Insufficient evidence" without verified independent scoring.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='studio.js') }}"></script>
+  <script src="{{ url_for('static', filename='fx.js') }}"></script>
+</body>
+</html>

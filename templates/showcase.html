@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="{{ site_lang }}" dir="{{ site_dir }}">
+<head>
+  <meta charset="utf-8">
+  <title>NewsLens — See how every outlet frames the same story</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="description" content="NewsLens summarizes news articles, surfaces clickable language signals, compares multi-source coverage, and checks publisher evidence.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Sora:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='site.css') }}">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div id="loader" aria-hidden="true"><b id="ld">0</b></div>
+  <div id="cur" aria-hidden="true"></div>
+  <div id="ring" aria-hidden="true"></div>
+
+  <header id="top">
+    <a href="#hero" class="brand">
+      <svg width="24" height="24" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M3 9l10-6 10 6-10 6zM3 14l10 6 10-6M3 19l10 6 10-6"/>
+      </svg>
+      <span>News<span class="brand-l">L</span>ens</span>
+    </a>
+    <nav aria-label="Primary" id="links">
+      <a href="#about">About</a>
+      <a href="#feat">Features</a>
+      <a href="#demo">Demo</a>
+      <a href="#how">Process</a>
+      <a href="#faq">FAQ</a>
+      <a href="#contact">Contact</a>
+    </nav>
+    <div class="header-ctas">
+      <form action="{{ url_for('set_language') }}" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <select name="lang" onchange="this.form.submit()" aria-label="Website interface language" style="background:rgba(140,160,255,.08);color:var(--ink);border:1px solid var(--line);border-radius:99px;padding:7px 12px;font:inherit;font-size:.85rem">
+          {% for code, label in ui_languages %}
+            <option value="{{ code }}" {{ 'selected' if site_lang == code else '' }} style="background:#05070f;color:#eaf0ff">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </form>
+      <a class="btn mag sm" href="{{ url_for('studio') }}">{{ t('nav_studio') }}</a>
+      <a class="btn pri mag sm" href="{{ url_for('home') }}">{{ t('hero_cta') }}</a>
+    </div>
+    <button id="menu" aria-expanded="false" aria-controls="links" aria-label="Menu"><i></i><i></i></button>
+  </header>
+
+  <main id="main">
+    <section id="hero">
+      <svg class="art" viewBox="0 0 520 420" aria-hidden="true">
+        <g class="l1"><polygon class="dr" pathLength="1" points="60,150 260,60 460,150 260,240"/><polygon class="dr" pathLength="1" points="60,210 260,120 460,210 260,300"/></g>
+        <g class="l2"><polygon class="dr" pathLength="1" points="60,270 260,180 460,270 260,360"/><path class="dr" pathLength="1" d="M140,150l120-54M180,160l120-54M220,170l120-54"/></g>
+        <g class="l3"><circle class="dr" pathLength="1" cx="260" cy="210" r="170"/><circle class="dr" pathLength="1" cx="260" cy="210" r="120"/></g>
+      </svg>
+      <div class="wrap">
+        <p class="kick">News summaries, multi-source comparison &amp; grounded Q&amp;A</p>
+        <h1><span class="ln" data-split>Same story.</span><span class="ln out" data-split>Different framing.</span></h1>
+        <p class="sub">Paste an article or submit a public link to get an extractive or AI-assisted summary, clickable sentence signals, Trust Score cues, and publisher web references. Line up 2–5 sources side by side.</p>
+        <div class="cta">
+          <a class="btn pri mag" href="{{ url_for('home') }}#analyzer">Open Classic Analyzer</a>
+          <a class="btn ghost mag" href="{{ url_for('studio') }}">Launch Dark Studio</a>
+          <a class="btn ghost mag" href="#demo">See framing in action</a>
+        </div>
+      </div>
+      <div class="scroll" aria-hidden="true"><span>Scroll</span><i></i></div>
+    </section>
+
+    <section id="about" class="pad">
+      <div class="wrap">
+        <p class="kick" data-reveal>Why it exists</p>
+        <p id="lead">Readers meet more articles every day than they can finish. Coverage of one event can stress different facts and carry a different tone. NewsLens shortens the reading and makes the framing visible, while keeping the original text one click away.</p>
+      </div>
+    </section>
+
+    <section id="feat">
+      <div id="track">
+        <article class="panel">
+          <h2>Summarise</h2>
+          <p>Extractive summaries, key points, Flesch reading complexity, and optional AI synthesis keep reporting grounded in original sentences. Reading time, keywords, entities, and Trust Score cues come with it.</p>
+        </article>
+        <article class="panel alt">
+          <h2>Classify</h2>
+          <p>Every English article gets a Neutral, Supportive, or Critical language signal alongside clickable sentence highlights and grounded sentence explanations so you can inspect every cue.</p>
+        </article>
+        <article class="panel">
+          <h2>Compare</h2>
+          <p>Put two to five articles side by side. Inspect TF-IDF similarity heatmaps, shared points, unique terms, numerical discrepancy candidates, and media-perspective fingerprints.</p>
+        </article>
+        <article class="panel alt">
+          <h2>Verify</h2>
+          <p>Run grounded Q&amp;A with verbatim passage citations, search publisher ownership &amp; editorial standards references, and export JSON, CSV, or ReportLab PDF reports.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="demo" class="pad">
+      <div class="wrap">
+        <p class="kick" data-reveal>Illustrative example</p>
+        <h2 data-reveal>One event, three framings</h2>
+        <div class="demo" data-reveal>
+          <div role="tablist" aria-label="Framing" class="tabs">
+            <button role="tab" aria-selected="true" data-k="0">Supportive</button>
+            <button role="tab" aria-selected="false" data-k="1">Neutral</button>
+            <button role="tab" aria-selected="false" data-k="2">Critical</button>
+          </div>
+          <p id="dtext" aria-live="polite"></p>
+          <div class="gauge" aria-hidden="true"><i id="knob"></i></div>
+          <div class="gl"><span>Critical</span><span>Neutral</span><span>Supportive</span></div>
+          <p class="fine" id="dnote"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="stats" class="pad">
+      <div class="wrap grid4">
+        <div><b class="num" data-to="9">0</b><span>workspaces, from dashboard to history</span></div>
+        <div><b class="num" data-to="3">0</b><span>tone signals with evidence highlights</span></div>
+        <div><b class="num" data-to="5">0</b><span>sources compared side by side</span></div>
+        <div><b class="num" data-to="1">0</b><span>click to grounded passage citations</span></div>
+      </div>
+    </section>
+
+    <section id="how" class="pad">
+      <div class="wrap">
+        <h2 data-reveal>How a reading works</h2>
+        <div class="steps">
+          <i id="pline"></i>
+          <div class="st" data-reveal><b>1</b><h3>Paste or link</h3><p>Submit article text or a public HTTP(S) URL. Extraction checks robots.txt and rejects private network addresses.</p></div>
+          <div class="st" data-reveal><b>2</b><h3>Detect &amp; prepare</h3><p>Language is detected automatically; English-only models are gated cleanly for non-English text.</p></div>
+          <div class="st" data-reveal><b>3</b><h3>Analyze &amp; inspect</h3><p>Summary, clickable sentence highlights, entities, Trust Score cues, and publisher references are generated.</p></div>
+          <div class="st" data-reveal><b>4</b><h3>Compare &amp; ask</h3><p>Line up 2–5 articles, inspect TF-IDF heatmaps and numerical discrepancies, ask grounded questions, and export PDFs.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="pad">
+      <div class="wrap narrow">
+        <h2 data-reveal>Questions</h2>
+        <div class="fq" data-reveal>
+          <button aria-expanded="false" aria-controls="a1"><span>Is the tone label a verdict on bias or truth?</span><i></i></button>
+          <div class="ans" id="a1"><p>No. It is an automated language signal from wording and sentence polarity. Sarcasm, quoted opponents, and mixed coverage can mislead automated models, which is why every sentence is clickable for inspection.</p></div>
+        </div>
+        <div class="fq" data-reveal>
+          <button aria-expanded="false" aria-controls="a2"><span>Does it fabricate quotes or facts?</span><i></i></button>
+          <div class="ans" id="a2"><p>No. By default, summaries select sentences directly from the original article, and Q&amp;A returns verbatim passage citations—or explicitly reports when the text lacks the answer.</p></div>
+        </div>
+        <div class="fq" data-reveal>
+          <button aria-expanded="false" aria-controls="a3"><span>Can I analyze a URL directly?</span><i></i></button>
+          <div class="ans" id="a3"><p>Yes. The backend extracts public HTML articles while respecting robots.txt and HTTP access blocks. If a publisher restricts automated reading, you can paste the text directly.</p></div>
+        </div>
+        <div class="fq" data-reveal>
+          <button aria-expanded="false" aria-controls="a4"><span>Where is my history stored?</span><i></i></button>
+          <div class="ans" id="a4"><p>Analyses and comparisons are saved in your local SQLite database—or your private Supabase PostgreSQL account enforced by Row Level Security when configured.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="pad">
+      <div class="wrap grid2">
+        <div>
+          <h2 data-reveal>Tell us what looks wrong</h2>
+          <p data-reveal>Found a bad summary, a wrong label, or a feature you need? Send a note to the local server log.</p>
+        </div>
+        <form id="cf" data-reveal novalidate>
+          <label>Name<input name="name" required autocomplete="name" maxlength="120"></label>
+          <label>Email<input name="email" type="email" required autocomplete="email" maxlength="200"></label>
+          <label>Message<textarea name="message" rows="4" required maxlength="4000"></textarea></label>
+          <button class="btn pri mag" type="submit">Send message</button>
+          <p id="cs" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p class="big" aria-hidden="true">News<span class="brand-l">L</span>ens</p>
+      <div class="fl">
+        <a href="{{ url_for('home') }}">Classic Analyzer</a>
+        <a href="{{ url_for('studio') }}">Interactive Studio</a>
+        <a href="{{ url_for('home') }}#history">Saved History</a>
+        <a href="{{ url_for('about') }}">Privacy and limits</a>
+        <a href="#top">Back to top</a>
+      </div>
+      <p class="fine">Tone labels and Trust Scores are automated estimates. Read the original article.</p>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
+  <script src="{{ url_for('static', filename='site.js') }}"></script>
+</body>
+</html>

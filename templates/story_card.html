@@ -1,0 +1,26 @@
+<div class="news-result">
+<a class="news-card" href="{{ story.url }}" target="_blank" rel="noopener noreferrer">
+  {% if story.image_url and adult %}
+    <div class="news-image"><img src="{{ story.image_url }}" alt="Thumbnail for {{ story.title }}" loading="lazy" referrerpolicy="no-referrer"><b aria-hidden="true">↗</b></div>
+  {% else %}
+    <div class="news-image placeholder-image"><span>NEWSLENS</span><b aria-hidden="true">↗</b></div>
+  {% endif %}
+  <div class="news-copy">
+    <div class="news-source">{{ story.source }} <span>·</span> {{ story.date or 'Date unavailable' }}</div>
+    <h3>{{ story.title }}</h3>
+    <p>{{ story.description }}</p>
+    <span class="source-link">Open original coverage ↗</span>
+  </div>
+</a>
+{% if show_compare_action and active_article and active_article.id %}
+<form class="related-compare-form" action="{{ url_for('compare_related') }}" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="base_id" value="{{ active_article.id }}">
+  <input type="hidden" name="url" value="{{ story.url }}">
+  <input type="hidden" name="title" value="{{ story.title }}">
+  <input type="hidden" name="source_name" value="{{ story.source }}">
+  <button class="compare-related-button" type="submit">Analyze &amp; Compare <span>→</span></button>
+</form>
+<div class="related-compare-feedback" aria-live="polite"></div>
+{% endif %}
+</div>
